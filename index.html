@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>メモリーゲーム</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 500px;
+            width: 100%;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        .stat {
+            flex: 1;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 0.9em;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            aspect-ratio: 1;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 10px;
+            font-size: 2em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .card:hover:not(.matched) {
+            transform: translateY(-5px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .card.flipped {
+            background: white;
+            color: #333;
+            transform: rotateY(180deg);
+        }
+
+        .card.matched {
+            background: #4caf50;
+            color: white;
+            cursor: default;
+            opacity: 0.7;
+        }
+
+        .button-container {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: background 0.3s ease;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #764ba2;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        .message {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 1.2em;
+            color: #4caf50;
+            font-weight: bold;
+            min-height: 30px;
+        }
+
+        @media (max-width: 480px) {
+            .container {
+                padding: 20px;
+            }
+
+            h1 {
+                font-size: 1.8em;
+            }
+
+            .game-board {
+                gap: 8px;
+            }
+
+            .card {
+                font-size: 1.5em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎮 メモリーゲーム</h1>
+        
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-label">試行回数</div>
+                <div class="stat-value" id="moves">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">マッチ数</div>
+                <div class="stat-value" id="matches">0/8</div>
+            </div>
+        </div>
+
+        <div class="game-board" id="gameBoard"></div>
+
+        <div class="button-container">
+            <button onclick="resetGame()">リセット</button>
+        </div>
+
+        <div class="message" id="message"></div>
+    </div>
+
+    <script>
+        const emojis = ['🍎', '🍌', '🍒', '🍇', '🍓', '🍊', '🍋', '🍉'];
+        let cards = [];
+        let flipped = [];
+        let matched = [];
+        let moves = 0;
+        let isProcessing = false;
+
+        function initGame() {
+            cards = [...emojis, ...emojis].sort(() => Math.random() - 0.5);
+            flipped = [];
+            matched = [];
+            moves = 0;
+            isProcessing = false;
+            renderBoard();
+            updateStats();
+            document.getElementById('message').textContent = '';
+        }
+
+        function renderBoard() {
+            const board = document.getElementById('gameBoard');
+            board.innerHTML = '';
+
+            cards.forEach((emoji, index) => {
+                const card = document.createElement('button');
+                card.className = 'card';
+                card.dataset.index = index;
+
+                if (matched.includes(index)) {
+                    card.classList.add('matched');
+                    card.textContent = emoji;
+                    card.disabled = true;
+                } else if (flipped.includes(index)) {
+                    card.classList.add('flipped');
+                    card.textContent = emoji;
+                } else {
+                    card.textContent = '?';
+                }
+
+                card.addEventListener('click', () => flipCard(index, card));
+                board.appendChild(card);
+            });
+        }
+
+        function flipCard(index, cardElement) {
+            if (isProcessing || flipped.includes(index) || matched.includes(index)) {
+                return;
+            }
+
+            flipped.push(index);
+            cardElement.classList.add('flipped');
+            cardElement.textContent = cards[index];
+
+            if (flipped.length === 2) {
+                isProcessing = true;
+                moves++;
+                updateStats();
+
+                setTimeout(() => {
+                    checkMatch();
+                }, 600);
+            }
+        }
+
+        function checkMatch() {
+            const [first, second] = flipped;
+
+            if (cards[first] === cards[second]) {
+                matched.push(first, second);
+                document.getElementById('message').textContent = 'マッチしました！ 🎉';
+                setTimeout(() => {
+                    document.getElementById('message').textContent = '';
+                }, 800);
+            } else {
+                document.getElementById('message').textContent = 'マッチしませんでした...';
+                setTimeout(() => {
+                    document.getElementById('message').textContent = '';
+                }, 800);
+            }
+
+            flipped = [];
+            isProcessing = false;
+            renderBoard();
+
+            if (matched.length === cards.length) {
+                document.getElementById('message').textContent = `完成！${moves}回の試行でクリア！ 🏆`;
+            }
+
+            updateStats();
+        }
+
+        function updateStats() {
+            document.getElementById('moves').textContent = moves;
+            document.getElementById('matches').textContent = `${matched.length / 2}/8`;
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
